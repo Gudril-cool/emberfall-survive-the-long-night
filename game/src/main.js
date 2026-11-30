@@ -86,8 +86,8 @@ function gather(node) {
 }
 function eatBerry() {
   if (S.inv.berry <= 0) { toast('🫐 No berries — pick a berry bush first!'); return; }
-  S.inv.berry -= 1; S.hunger = Math.min(100, S.hunger + 22); S.health = Math.min(100, S.health + 3);
-  popup(S.player.x, S.player.y - 76, '+22 🍖 HUNGER', '#ffd54f'); sound.eat(); S.syncHud();
+  S.inv.berry -= 1; S.hunger = Math.min(100, S.hunger + 24); S.health = Math.min(100, S.health + 3);
+  popup(S.player.x, S.player.y - 76, '+24 🍖 HUNGER', '#ffd54f'); sound.eat(); S.syncHud();
 }
 function build(kind) {
   const cost = kind === 'campfire' ? { wood: 5, stone: 3 } : { wood: 8, stone: 2 };
@@ -135,20 +135,32 @@ function attack() {
     if (Math.hypot(w.x - S.player.x, w.y - S.player.y) < 92) {
       w.hp -= 1; hit = true; popup(w.x, w.y - 70, '🪓 HIT! Wolf HP ' + Math.max(0, w.hp), '#ffccbc'); sound.mine();
       w.x += (w.x >= S.player.x ? 26 : -26);
-      if (w.hp <= 0) { S.wolves.splice(S.wolves.indexOf(w), 1); S.score += 60; popup(w.x, w.y - 40, '🏆 WOLF DRIVEN OFF! +60', '#a5d6a7'); }
+      if (w.hp <= 0) {
+        const wasAlpha = w.alpha;
+        S.wolves.splice(S.wolves.indexOf(w), 1); S.score += wasAlpha ? 120 : 60;
+        popup(w.x, w.y - 40, wasAlpha ? '👑 ALPHA DOWN! +120 — the pack scatters!' : '🏆 WOLF DRIVEN OFF! +60', '#a5d6a7');
+        S.pickups.push({ x: w.x + 14, y: w.y + 16, icon: '🍖', meat: true, life: 14 });
+        if (wasAlpha) for (const o of S.wolves) o.state = 'flee';
+      }
     }
   }
   if (!hit && S.nearNode) gather(S.nearNode);
 }
 
 function spawnNightWolves() {
+  // One pack, one alpha: the alpha leads from the front while the others
+  // fan out to flank angles, so the pack surrounds instead of queueing.
   const camp = S.world.landmarks.camp;
   const pack = 2 + Math.min(3, S.day);
   for (let i = 0; i < pack; i++) {
     const a = (i / pack) * Math.PI * 2 + S.day;
-    S.wolves.push(S.makeWolf(camp.x + Math.cos(a) * 720, camp.y + Math.sin(a) * 520, 'stalk'));
+    const w = S.makeWolf(camp.x + Math.cos(a) * 720, camp.y + Math.sin(a) * 520, 'stalk');
+    w.flank = a; // this wolf's approach angle around the survivor
+    if (i === 0) { w.alpha = true; w.hp = 5; w.maxHp = 5; w.speed = 104; }
+    S.wolves.push(w);
   }
-  toast(`🐺 ${pack} wolves leave the treeline…`); sound.growl();
+  popup(S.player.x, S.player.y - 120, '🐺 AWOOO! The pack is hunting — one alpha leads them!', '#ff8a80');
+  toast(`🐺 A pack of ${pack} wolves leaves the treeline…`); sound.growl();
 }
 function nearFire(x, y) { return S.buildings.some(b => b.kind === 'campfire' && Math.hypot(b.x - x, b.y - y) < (b.lightR || 225) * 0.82); }
 function nearShelter(x, y) { return S.buildings.some(b => b.kind === 'shelter' && !b.half && Math.hypot(b.x - x, b.y - y) < 120); }
@@ -190,12 +202,12 @@ function update(dt) {
   else prompt.classList.add('hidden');
   // Survival meters: hunger always drains, faster at night; starving and
   // freezing bite health; fire and shelter give warmth and healing back.
-  S.hunger = Math.max(0, S.hunger - dt * (S.daylight.isNight ? 0.55 : 0.38));
+  S.hunger = Math.max(0, S.hunger - dt * (S.daylight.isNight ? 0.48 : 0.34));
   const byFire = nearFire(S.player.x, S.player.y), byShelter = nearShelter(S.player.x, S.player.y);
   S.warmth = Math.max(0, Math.min(100, S.warmth + dt * (byFire ? 9 : S.daylight.isNight ? -1.6 : 2.5)));
-  if (S.hunger <= 0) S.health -= dt * 2.4;
+  if (S.hunger <= 0) S.health -= dt * 2.0;
   if (S.warmth <= 12 && S.daylight.isNight) S.health -= dt * 1.4;
-  if (byShelter && byFire) S.health = Math.min(100, S.health + dt * 2.6);
+  if (byShelter && byFire) S.health = Math.min(100, S.health + dt * 3.0);
   else if (byShelter) S.health = Math.min(100, S.health + dt * 1.2);
   // Wolves: stalk in, test the light, bite, and flee fire and dawn.
   for (const w of [...S.wolves]) {
@@ -204,11 +216,27 @@ function update(dt) {
     const inLight = nearFire(w.x, w.y);
     w.face = S.player.x >= w.x ? 1 : -1;
     if (!S.daylight.isNight && S.time > 0.05) { S.wolves.splice(S.wolves.indexOf(w), 1); continue; }
-    if (inLight && d > 120) { w.state = 'stalk'; w.x += (w.x >= S.player.x ? 1 : -1) * 34 * dt; }
+    if (w.state === 'flee') { // alpha down: run for the treeline and vanish
+      w.x += (w.x >= S.player.x ? 1 : -1) * 190 * dt; w.y += (w.y >= S.player.y ? 1 : -1) * 120 * dt;
+      if (d > 560) S.wolves.splice(S.wolves.indexOf(w), 1);
+    }
+    else if (inLight && d > 120) { w.state = 'stalk'; w.x += (w.x >= S.player.x ? 1 : -1) * 34 * dt; }
     else {
       w.state = 'chase';
-      if (d > 34) { w.x += ((S.player.x - w.x) / d) * w.speed * dt; w.y += ((S.player.y - w.y) / d) * w.speed * dt; }
-      else if (w.biteCd <= 0) { w.biteCd = 1.15; S.health -= 7; S.player.hurt = 1; popup(S.player.x, S.player.y - 84, '-7 ❤️ WOLF BITE!', '#ff8a80'); sound.hurt(); }
+      // Flank, don't queue: each wolf aims at its own point on a ring
+      // around the survivor, the alpha aims straight at the survivor.
+      const tx = w.alpha ? S.player.x : S.player.x + Math.cos(w.flank || 0) * 52;
+      const ty = w.alpha ? S.player.y : S.player.y + Math.sin(w.flank || 0) * 40;
+      const dd = Math.hypot(tx - w.x, ty - w.y) || 1;
+      if (d > 34) { w.x += ((tx - w.x) / dd) * w.speed * dt; w.y += ((ty - w.y) / dd) * w.speed * dt; }
+      else if (w.biteCd <= 0) { w.biteCd = 1.15; S.health -= 6; S.player.hurt = 1; popup(S.player.x, S.player.y - 84, '-6 ❤️ WOLF BITE!', '#ff8a80'); sound.hurt(); }
+    }
+  }
+  // Dropped meat is food: walk over it to eat it on the spot.
+  for (const p of [...S.pickups]) {
+    if (p.meat && Math.hypot(p.x - S.player.x, p.y - S.player.y) < 34) {
+      S.pickups.splice(S.pickups.indexOf(p), 1); S.hunger = Math.min(100, S.hunger + 18);
+      popup(S.player.x, S.player.y - 76, '+18 🍖 HUNGER — wolf meat!', '#ffd54f'); sound.eat();
     }
   }
   for (const p of [...S.popups]) { p.life -= dt; p.y -= dt * 26; if (p.life <= 0) S.popups.splice(S.popups.indexOf(p), 1); }

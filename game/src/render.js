@@ -143,16 +143,22 @@ export function drawCampfire(ctx, b, x, y, now) {
 export function drawShelter(ctx, b, x, y, now) {
   ellipse(ctx, x, y + 14, 78, 20, 'rgba(0,0,0,0.26)');
   if (b.half) {
-    // Scaffolding stage: posts, a leaning ladder and a half-laid roof.
+    // Scaffolding stage: posts, a leaning ladder, half the roof planks laid
+    // over the ridge, a pile of waiting logs and a 50% progress bar.
     ctx.strokeStyle = '#6d4c2f'; ctx.lineWidth = 7;
     for (const dx of [-56, 56]) { ctx.beginPath(); ctx.moveTo(x + dx, y + 12); ctx.lineTo(x + dx, y - 52); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(x - 62, y - 50); ctx.lineTo(x + 62, y - 50); ctx.stroke();
-    tri(ctx, x - 66, y - 48, x, y - 92, x + 10, y - 48, '#8a5a2b');
+    tri(ctx, x - 66, y - 48, x, y - 92, x + 10, y - 48, 'rgba(138,90,43,0.35)');
+    ctx.strokeStyle = '#8a5a2b'; ctx.lineWidth = 9; ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.moveTo(x - 58 + i * 6, y - 52 + i * 2); ctx.lineTo(x - 6 + i * 4, y - 88 + i * 2); ctx.stroke(); }
     ctx.strokeStyle = '#a06a35'; ctx.lineWidth = 4;
     for (let i = 0; i < 4; i++) { ctx.beginPath(); ctx.moveTo(x + 34, y + 12 - i * 15); ctx.lineTo(x + 62, y + 4 - i * 15); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(x + 40, y + 14); ctx.lineTo(x + 66, y - 46); ctx.moveTo(x + 56, y + 14); ctx.lineTo(x + 78, y - 40); ctx.stroke();
+    for (let i = 0; i < 3; i++) { ctx.save(); ctx.translate(x - 84, y + 8 - i * 9); ctx.rotate(-0.06); rr(ctx, -26, -5, 52, 10, 5, i % 2 ? '#8a5a2b' : '#a06a35'); ctx.restore(); }
     ctx.font = '20px Verdana'; ctx.textAlign = 'center'; ctx.fillText('🔨', x - 30, y - 18);
     label(ctx, x, y - 108, '⛺ SHELTER — HALF BUILT');
+    bar(ctx, x, y - 96, 0.5, '#ffb74d');
+    ctx.font = 'bold 12px Verdana'; ctx.fillStyle = '#ffe0b2'; ctx.fillText('50%', x, y - 100);
     return;
   }
   tri(ctx, x - 74, y - 40, x, y - 98, x + 74, y - 40, '#795548');
@@ -169,7 +175,7 @@ export function drawShelter(ctx, b, x, y, now) {
 export function drawWolf(ctx, w, x, y, now) {
   const run = Math.sin(now * 10 + w.seed) * (w.state === 'chase' ? 4 : 1.5);
   ellipse(ctx, x, y + 10, 34, 9, 'rgba(0,0,0,0.30)');
-  ctx.save(); ctx.translate(x, y); ctx.scale(w.face || 1, 1);
+  ctx.save(); ctx.translate(x, y); ctx.scale((w.face || 1) * (w.alpha ? 1.22 : 1), w.alpha ? 1.22 : 1);
   ctx.strokeStyle = '#37474f'; ctx.lineWidth = 6; ctx.lineCap = 'round';
   for (const [dx, ph] of [[-16, 0], [-8, 3], [12, 1.5], [20, 4.5]]) { ctx.beginPath(); ctx.moveTo(dx, 0); ctx.lineTo(dx + Math.sin(now * 10 + w.seed + ph) * 3, 14); ctx.stroke(); }
   ctx.beginPath(); ctx.moveTo(-26, -14); ctx.quadraticCurveTo(-42, -20 + run, -46, -8); ctx.stroke();
@@ -182,7 +188,7 @@ export function drawWolf(ctx, w, x, y, now) {
   ctx.fillStyle = '#fff'; tri(ctx, 36, -9, 39, -9, 37.5, -4, '#fff'); tri(ctx, 42, -9, 44, -9, 43, -5, '#fff');
   ctx.restore();
   ctx.font = 'bold 13px Verdana'; ctx.textAlign = 'center'; ctx.fillStyle = '#ff8a80';
-  ctx.fillText(w.state === 'chase' ? '🐺 WOLF — ATTACKING!' : '🐺 WOLF', x, y - 48);
+  ctx.fillText(w.alpha ? (w.state === 'chase' ? '👑🐺 ALPHA WOLF — ATTACKING!' : '👑🐺 ALPHA WOLF') : w.state === 'flee' ? '🐺 WOLF — FLEEING!' : w.state === 'chase' ? '🐺 WOLF — ATTACKING!' : '🐺 WOLF', x, y - (w.alpha ? 56 : 48));
   if (w.hp < w.maxHp) bar(ctx, x, y - 62, w.hp / w.maxHp, '#ef5350');
 }
 
