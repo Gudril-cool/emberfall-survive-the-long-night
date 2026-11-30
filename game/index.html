@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMBERFALL — Survive the Long Night</title>
+<style>
+  html, body { margin:0; height:100%; overflow:hidden; background:#0b1020; font-family:Verdana, Geneva, Tahoma, sans-serif; }
+  #game { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:fixed; inset:0; pointer-events:none; color:#fff; }
+  .panel { background:rgba(10,14,24,.82); border:2px solid rgba(255,255,255,.28); border-radius:12px; box-shadow:0 4px 18px rgba(0,0,0,.45); }
+  #topbar { position:absolute; top:10px; left:10px; right:10px; display:flex; gap:10px; align-items:stretch; }
+  #brand { padding:8px 12px; min-width:196px; }
+  #brand b { font-size:22px; letter-spacing:1px; color:#ffb347; text-shadow:0 2px 0 #7a2d00; }
+  #brand span { display:block; font-size:14px; color:#ffe9c4; margin-top:2px; }
+  #meters { padding:8px 12px; flex:1; min-width:260px; }
+  .meter-row { display:flex; align-items:center; gap:8px; margin:3px 0; font-size:15px; font-weight:bold; }
+  .meter-row .label { width:86px; text-shadow:0 1px 2px #000; }
+  .bar { flex:1; height:16px; background:#222a3a; border:2px solid #fff3; border-radius:8px; overflow:hidden; }
+  .fill { height:100%; transition:width .25s; }
+  #health-fill { background:linear-gradient(90deg,#e53935,#ff7961); }
+  #hunger-fill { background:linear-gradient(90deg,#fb8c00,#ffd54f); }
+  #warmth-fill { background:linear-gradient(90deg,#00897b,#4db6ac); }
+  .meter-row .val { width:44px; text-align:right; font-size:15px; }
+  #clock { padding:8px 10px; text-align:center; min-width:138px; }
+  #clock .day { font-size:20px; font-weight:bold; color:#ffe082; }
+  #clock .phase { font-size:15px; margin-top:2px; }
+  #clock .score { font-size:14px; color:#b9f6ca; margin-top:2px; font-weight:bold; }
+  #inv { position:absolute; left:10px; bottom:10px; padding:9px 12px; pointer-events:auto; }
+  #inv .title, #build .title, #quest .title { font-size:14px; font-weight:bold; letter-spacing:1px; color:#ffe082; margin-bottom:6px; }
+  .slots { display:flex; gap:8px; }
+  .slot { width:64px; text-align:center; background:#1c2637; border:2px solid #ffffff38; border-radius:10px; padding:6px 2px 5px; }
+  .slot .ico { font-size:24px; line-height:26px; }
+  .slot .name { font-size:12px; color:#dbe7ff; }
+  .slot .count { font-size:17px; font-weight:bold; color:#fff; }
+  #build { position:absolute; right:10px; bottom:10px; padding:9px 12px; pointer-events:auto; width:308px; }
+  .build-btn { display:flex; justify-content:space-between; align-items:center; width:100%; box-sizing:border-box; margin:5px 0; padding:8px 10px; border-radius:9px; border:2px solid #ffffff40; background:#263650; color:#fff; font-size:14px; font-weight:bold; cursor:pointer; text-align:left; }
+  .build-btn small { font-weight:normal; color:#ffe9c4; font-size:13px; }
+  .build-btn.ready { background:#2e6b30; border-color:#a5d6a7; }
+  .build-btn:disabled { opacity:.62; cursor:default; }
+  #quest { position:absolute; right:10px; top:124px; padding:9px 12px; width:300px; font-size:13.5px; line-height:1.5; }
+  #quest .obj { color:#eaf2ff; } #quest .done { color:#9ccc65; text-decoration:line-through; }
+  #banner { position:absolute; top:124px; left:50%; transform:translateX(-50%); padding:8px 18px; font-size:16.5px; font-weight:bold; color:#fff8e1; text-align:center; white-space:nowrap; }
+  #prompt { position:absolute; bottom:118px; left:50%; transform:translateX(-50%); padding:7px 16px; font-size:16px; font-weight:bold; color:#fff; white-space:nowrap; }
+  #toast { position:absolute; top:176px; left:50%; transform:translateX(-50%); font-size:18px; font-weight:bold; color:#ffe082; text-shadow:0 2px 4px #000; white-space:nowrap; }
+  #controls { position:absolute; bottom:10px; left:50%; transform:translateX(-50%); padding:6px 12px; font-size:12.5px; line-height:1.45; color:#dbe7ff; width:428px; text-align:center; }
+  #overlay { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; background:rgba(4,6,12,.55); pointer-events:auto; }
+  #overlay .card { max-width:620px; padding:26px 32px; text-align:center; }
+  #overlay h1 { margin:0 0 6px; font-size:40px; color:#ffb347; letter-spacing:2px; text-shadow:0 3px 0 #7a2d00; }
+  #overlay p { font-size:16px; line-height:1.55; color:#eef4ff; }
+  #overlay button { font-size:18px; font-weight:bold; padding:12px 28px; border-radius:10px; border:2px solid #ffcc80; background:#e65100; color:#fff; cursor:pointer; }
+  .hidden { display:none !important; }
+  #status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="EMBERFALL survival game: explore an island, gather wood stone and berries, build a campfire and shelter, and survive wolves at night"></canvas>
+<div id="hud">
+  <div id="topbar">
+    <div id="brand" class="panel"><b>🔥 EMBERFALL</b><span>Survive the Long Night</span></div>
+    <div id="meters" class="panel">
+      <div class="meter-row"><span class="label">❤️ HEALTH</span><div class="bar"><div class="fill" id="health-fill" style="width:86%"></div></div><span class="val" id="health-val">86</span></div>
+      <div class="meter-row"><span class="label">🍖 HUNGER</span><div class="bar"><div class="fill" id="hunger-fill" style="width:68%"></div></div><span class="val" id="hunger-val">68</span></div>
+      <div class="meter-row"><span class="label">🌡️ WARMTH</span><div class="bar"><div class="fill" id="warmth-fill" style="width:74%"></div></div><span class="val" id="warmth-val">74</span></div>
+    </div>
+    <div id="clock" class="panel"><div class="day" id="clock-day">☀️ DAY 1</div><div class="phase" id="clock-phase">Morning — gather!</div><div class="score" id="clock-score">⭐ Score 0 · 🌙 Nights 0</div></div>
+  </div>
+  <div id="banner" class="panel">🌅 Gather by day — the wolves come at night!</div>
+  <div id="toast"></div>
+  <div id="quest" class="panel"><div class="title">🎯 TONIGHT'S QUEST</div><div class="obj" id="q-wood">☐ Chop wood ×5</div><div class="obj" id="q-fire">☐ Build a campfire (5🪵 3🪨)</div><div class="obj" id="q-shelter">☐ Build a shelter (8🪵 2🪨)</div><div class="obj" id="q-night">☐ Survive the night</div></div>
+  <div id="inv" class="panel"><div class="title">🎒 INVENTORY</div><div class="slots">
+    <div class="slot"><div class="ico">🪵</div><div class="name">Wood</div><div class="count" id="inv-wood">0</div></div>
+    <div class="slot"><div class="ico">🪨</div><div class="name">Stone</div><div class="count" id="inv-stone">0</div></div>
+    <div class="slot"><div class="ico">🫐</div><div class="name">Berries</div><div class="count" id="inv-berry">0</div></div>
+    <div class="slot"><div class="ico">🪓</div><div class="name">Axe</div><div class="count">×1</div></div>
+    <div class="slot"><div class="ico">🔥</div><div class="name">Fires</div><div class="count" id="inv-fire">0</div></div>
+  </div></div>
+  <div id="build" class="panel"><div class="title">🔨 BUILD — click or press 1 / 2</div>
+    <button class="build-btn" id="btn-fire">🔥 Campfire <small>5🪵 + 3🪨 · light scares wolves</small></button>
+    <button class="build-btn" id="btn-shelter">⛺ Shelter <small>8🪵 + 2🪨 · rest heals you</small></button>
+    <button class="build-btn" id="btn-eat">🫐 Eat berries [Q] <small>+22 hunger each</small></button>
+  </div>
+  <div id="prompt" class="panel hidden">Press E to chop</div>
+  <div id="controls" class="panel">🚶 WASD / Arrows move · 🖱️ Click = chop / mine / fight<br>E interact · Q eat berry · 1 campfire · 2 shelter · M mute</div>
+  <div id="overlay" class="hidden"><div class="card panel"><h1 id="ov-title">🔥 EMBERFALL</h1><p id="ov-text">Gather wood, stone and berries by day. Build a campfire and a shelter before dark — then hold the firelight against the wolves until dawn.</p><button id="ov-btn">▶ Start surviving</button></div></div>
+</div>
+<p id="status" role="status" aria-live="polite"></p>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
